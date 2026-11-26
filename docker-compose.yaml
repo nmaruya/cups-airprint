@@ -12,6 +12,7 @@ services:
       - PRINTER_NAME=Canon_LBP3300
       - PRINTER_PORT=net:192.168.1.252   # or /dev/usb/lp0
     volumes:
+      - /var/run/dbus:/var/run/dbus   # share the host D-Bus so CUPS can use the host Avahi
       - cups-spool:/var/spool/cups
       # Don't bind-mount over /etc/cups: an empty host dir hides the baked-in cupsd.conf.
 

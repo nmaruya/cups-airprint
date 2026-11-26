@@ -82,7 +82,7 @@ The printer is registered automatically at startup. To re-register without resta
 Critical notes for OMV users:
 - **Network Mode**: Must be set to `host` for AirPrint discovery.
 - **Devices**: For USB, uncomment the `devices:` mapping in compose and set `PRINTER_PORT=/dev/usb/lp0`.
-- **Volumes**: Mapping `/var/run/dbus` helps resolve color management errors.
+- **Volumes**: `/var/run/dbus` is shared with the host so CUPS reuses the host's Avahi (OMV normally runs one); the container only starts its own Avahi if the host has none.
 
 ## 📥 Drivers Requirement
 

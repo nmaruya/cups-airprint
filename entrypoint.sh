@@ -7,13 +7,20 @@ PRINTER_NAME="${PRINTER_NAME:-Canon_LBP3300}"
 PRINTER_PORT="${PRINTER_PORT:-net:192.168.1.252}"
 PRINTER_PPD="${PRINTER_PPD:-CNCUPSLBP3300CAPTK.ppd}"
 
-# Avahi needs a system bus (skipped if the host's dbus is bind-mounted and running).
+# AirPrint discovery needs Avahi on a D-Bus system bus. On OMV the host usually already
+# runs both (the compose file mounts /var/run/dbus), so reuse them and only start our own
+# if they're missing; two Avahi daemons on a host-networked box would fight over mDNS.
 mkdir -p /var/run/dbus /var/log/cups /var/spool/cups/tmp /var/ccpd /var/captmon
 if [ ! -S /var/run/dbus/system_bus_socket ]; then
     rm -f /var/run/dbus/pid
     dbus-daemon --system --fork
 fi
-avahi-daemon --daemonize --no-chroot || echo "WARNING: avahi-daemon failed; AirPrint discovery disabled" >&2
+if dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner string:org.freedesktop.Avahi 2>/dev/null | grep -q 'boolean true'; then
+    echo "Using the host's Avahi daemon for AirPrint discovery."
+else
+    avahi-daemon --daemonize --no-chroot || echo "WARNING: avahi-daemon failed; AirPrint discovery disabled" >&2
+fi
 
 # Permissions required by the CAPT filters (scoped to CUPS directories only).
 chown -R lp:lp /var/spool/cups
