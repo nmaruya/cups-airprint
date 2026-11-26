@@ -2,12 +2,18 @@ services:
   cups:
     build: .
     container_name: cups-airprint
-    restart: always
-    privileged: true
-    network_mode: host
-    volumes:
-      - /var/run/dbus:/var/run/dbus  # Use DBUS instead of the Avahi socket
-      - ./cups-config:/etc/cups
-#      - /var/run/avahi-daemon/socket:/var/run/avahi-daemon/socket
+    restart: unless-stopped
+    network_mode: host          # required for Avahi/AirPrint multicast discovery
+    # Only needed for USB connections; use `PRINTER_PORT=/dev/usb/lp0` below.
+    # devices:
+    #   - /dev/usb/lp0:/dev/usb/lp0
     environment:
       - TZ=Asia/Tokyo
+      - PRINTER_NAME=Canon_LBP3300
+      - PRINTER_PORT=net:192.168.1.252   # or /dev/usb/lp0
+    volumes:
+      - cups-spool:/var/spool/cups
+      # Don't bind-mount over /etc/cups: an empty host dir hides the baked-in cupsd.conf.
+
+volumes:
+  cups-spool:

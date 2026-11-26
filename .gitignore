@@ -1,1 +1,4 @@
 drivers/*.deb
+drivers/*.tar.gz
+cups-config/
+.env

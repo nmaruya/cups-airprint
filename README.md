@@ -17,7 +17,7 @@ graph TD
     User([iPhone / Mac]) -- "AirPrint" --> Avahi[Avahi Daemon]
     User -- "Print Job" --> CUPS[CUPS Server]
     
-    subgraph Docker_Container [Docker: cups-canon]
+    subgraph Docker_Container [Docker: cups-airprint]
         CUPS -- "ccp://localhost" --> CCPD{CCPD Daemon}
         Avahi -- "Discovery" --> CUPS
     end
@@ -40,43 +40,38 @@ graph TD
 
 ## 🔧 Architecture & Startup Pipeline
 
-When the container launches, `/start-everything.sh` executes the following sequence:
+On launch, `entrypoint.sh` runs this sequence:
 
-1. **Permission Fixes:** Grants `lp:lp` ownership over `/var/spool/cups` and sets `777` write access on `/var/spool/cups/tmp` to allow `pdftops` and `pstocapt2` filters to process incoming iOS PDF print jobs.
-2. **CUPS Library Audit:** Resets `/usr/lib/cups` to `755 root:root` to prevent CUPS internal security rejections.
-3. **PPD & Spooler Registration:** Binds `Canon_LBP3300` using `CNCUPSLBP3300CAPTK.ppd` to the local CAPT FIFO socket `ccp://localhost:59687`.
-4. **CAPT Daemon Binding:** Registers the network endpoint `ccpdadmin -p Canon_LBP3300 -o net:192.168.1.252` and restarts `/etc/init.d/ccpd`.
+1. Starts `dbus` and `avahi-daemon` (AirPrint discovery).
+2. Fixes ownership of `/var/spool/cups` so the `pdftops`/`pstocapt2` filters can process iOS PDF jobs.
+3. Creates the CAPT FIFO and starts `cupsd`.
+4. Registers the printer as shared, binds it to `PRINTER_PORT` with `ccpdadmin`, and restarts `ccpd`.
+
+Configure via environment variables in `docker-compose.yaml`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PRINTER_NAME` | `Canon_LBP3300` | CUPS queue name |
+| `PRINTER_PORT` | `net:192.168.1.252` | `net:<ip>` or `/dev/usb/lp0` |
+| `PRINTER_PPD` | `CNCUPSLBP3300CAPTK.ppd` | PPD installed by the driver |
 
 ## 📦 Installation
 
-### 1. Clone and Build
 ```bash
-git clone https://github.com/YOUR_USERNAME/canon-lbp3300-docker.git
-cd canon-lbp3300-docker
-docker-compose up -d --build
+git clone https://github.com/nmaruya/cups-airprint.git
+cd cups-airprint
+# put the two Canon .deb files in ./drivers (see "Drivers Requirement")
+# edit PRINTER_PORT in docker-compose.yaml
+docker compose up -d --build
 ```
 
-### 2. Register the Hardware
-Because the LBP3300 uses a specialized daemon, you must register the printer inside the container once:
+The printer is registered automatically at startup. To re-register without restarting: `./setup.sh Canon_LBP3300 /dev/usb/lp0`.
 
-```bash
-# Enter the container
-docker exec -it cups-canon bash
-
-# Register with CUPS
-lpadmin -p LBP3300 -m CNCUPSLBP3300CAPTK.ppd -v ccp://localhost:59687 -E
-
-# Register with the CAPT Daemon
-ccpdadmin -p LBP3300 -o /dev/usb/lp0
-
-# Restart the daemon to apply
-service ccpd restart
-exit
-```
+> **Security:** CUPS allows all hosts (including `/admin`) without encryption. Use on a trusted LAN only.
 
 ## 📱 Enabling AirPrint
 1. Navigate to the CUPS Web UI: `http://<your-server-ip>:631`
-2. Go to **Printers** > **LBP3300**.
+2. Go to **Printers** > **Canon_LBP3300**.
 3. Select **Administration** > **Modify Printer**.
 4. Follow the prompts and ensure **"Share This Printer"** is checked.
 5. Under **Set Default Options**, ensure your Media Size (A4/Letter) is correct.
@@ -86,7 +81,7 @@ exit
 ## 📝 Configuration (docker-compose.yml)
 Critical notes for OMV users:
 - **Network Mode**: Must be set to `host` for AirPrint discovery.
-- **Devices**: You must map `/dev/usb/lp0` so the container can see the physical printer.
+- **Devices**: For USB, uncomment the `devices:` mapping in compose and set `PRINTER_PORT=/dev/usb/lp0`.
 - **Volumes**: Mapping `/var/run/dbus` helps resolve color management errors.
 
 ## 📥 Drivers Requirement
@@ -108,8 +103,8 @@ Due to licensing restrictions, the proprietary Canon CAPT drivers are not bundle
 
 ### Printer "Processing" but nothing happens
 This usually means the `ccpd` daemon has lost its connection. 
-- Run `docker exec cups-canon service ccpd status`.
-- If it is not running, run `docker exec cups-canon service ccpd restart`.
+- Run `docker exec cups-airprint service ccpd status`.
+- If it is not running, run `docker exec cups-airprint service ccpd restart`.
 
 ### Check Printer & Driver Status
 ```bash
@@ -128,6 +123,7 @@ docker exec -it cups-airprint lp -d Canon_LBP3300 /etc/hosts
 ### Monitor Real-Time Logs
 ```bash
 docker exec -it cups-airprint tail -f /var/log/cups/error_log
+```
 
 ---
 
